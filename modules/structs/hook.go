@@ -46,6 +46,55 @@ type Hook struct {
 // HookList represents a list of API hook.
 type HookList []*Hook
 
+// HookDeliveryRequest contains the request details of a webhook delivery.
+type HookDeliveryRequest struct {
+	// The URL the delivery was sent to
+	URL string `json:"url"`
+	// The HTTP method used for the delivery
+	HTTPMethod string `json:"http_method"`
+	// The request headers (sensitive values are redacted)
+	Headers map[string]string `json:"headers"`
+	// The request body
+	Body string `json:"body"`
+}
+
+// HookDeliveryResponse contains the response details of a webhook delivery.
+type HookDeliveryResponse struct {
+	// The HTTP status code of the delivery
+	Status int `json:"status"`
+	// The response headers
+	Headers map[string]string `json:"headers"`
+	// The response body
+	Body string `json:"body"`
+}
+
+// HookDelivery represents a single webhook delivery.
+type HookDelivery struct {
+	// The unique identifier of the delivery
+	ID int64 `json:"id"`
+	// The UUID of the delivery
+	UUID string `json:"uuid"`
+	// The event type that triggered the delivery
+	Event string `json:"event"`
+	// The delivery status: pending, success, or failure
+	// enum: pending,success,failure
+	Status string `json:"status"`
+	// The request details
+	Request *HookDeliveryRequest `json:"request"`
+	// The response details
+	Response *HookDeliveryResponse `json:"response"`
+	// swagger:strfmt date-time
+	// The time the delivery was attempted
+	DeliveredAt *time.Time `json:"delivered_at"`
+	// The source delivery ID if this was a replay, 0 otherwise
+	ReplayOfID int64 `json:"replay_of_id"`
+	// The ID of the user who triggered the replay, 0 otherwise
+	ReplayByUserID int64 `json:"replay_of_user_id"`
+}
+
+// HookDeliveryList represents a list of webhook deliveries.
+type HookDeliveryList []*HookDelivery
+
 // CreateHookOptionConfig has all config options in it
 // required are "content_type" and "url" Required
 type CreateHookOptionConfig map[string]string

@@ -8,6 +8,7 @@ import (
 	"html"
 	"net/url"
 	"strings"
+	"time"
 
 	user_model "gitea.dev/models/user"
 	webhook_model "gitea.dev/models/webhook"
@@ -426,4 +427,75 @@ func ToHook(repoLink string, w *webhook_model.Webhook) (*api.Hook, error) {
 		Created:             w.CreatedUnix.AsTime(),
 		BranchFilter:        w.BranchFilter,
 	}, nil
+}
+
+// redactedHeaderValue is substituted for sensitive request headers.
+const redactedHeaderValue = "[REDACTED]"
+
+// isSensitiveHeader reports whether name is a header whose value must be
+// redacted before being exposed via the API. The match is case-insensitive.
+func isSensitiveHeader(name string) bool {
+	return strings.EqualFold(name, "Authorization") || strings.EqualFold(name, "Cookie")
+}
+
+func redactHeaders(src map[string]string) map[string]string {
+	if src == nil {
+		return nil
+	}
+	dst := make(map[string]string, len(src))
+	for k, v := range src {
+		if isSensitiveHeader(k) {
+			dst[k] = redactedHeaderValue
+		} else {
+			dst[k] = v
+		}
+	}
+	return dst
+}
+
+// ToHookDelivery converts a models.HookTask to an api.HookDelivery, redacting
+// sensitive request headers without mutating the source record.
+func ToHookDelivery(t *webhook_model.HookTask) *api.HookDelivery {
+	var status string
+	switch {
+	case !t.IsDelivered:
+		status = "pending"
+	case t.IsSucceed:
+		status = "success"
+	default:
+		status = "failure"
+	}
+
+	var deliveredAt *time.Time
+	if t.IsDelivered && t.Delivered != 0 {
+		ts := t.Delivered.AsTime()
+		deliveredAt = &ts
+	}
+
+	d := &api.HookDelivery{
+		ID:             t.ID,
+		UUID:           t.UUID,
+		Event:          string(t.EventType),
+		Status:         status,
+		DeliveredAt:    deliveredAt,
+		ReplayOfID:     t.ReplayOfID,
+		ReplayByUserID: t.ReplayByUserID,
+	}
+
+	if t.RequestInfo != nil {
+		d.Request = &api.HookDeliveryRequest{
+			URL:        t.RequestInfo.URL,
+			HTTPMethod: t.RequestInfo.HTTPMethod,
+			Headers:    redactHeaders(t.RequestInfo.Headers),
+			Body:       t.RequestInfo.Body,
+		}
+	}
+	if t.ResponseInfo != nil {
+		d.Response = &api.HookDeliveryResponse{
+			Status:  t.ResponseInfo.Status,
+			Headers: redactHeaders(t.ResponseInfo.Headers),
+			Body:    t.ResponseInfo.Body,
+		}
+	}
+	return d
 }

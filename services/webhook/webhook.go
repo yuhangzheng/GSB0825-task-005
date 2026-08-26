@@ -262,3 +262,17 @@ func ReplayHookTask(ctx context.Context, w *webhook_model.Webhook, uuid string) 
 
 	return enqueueHookTask(task.ID)
 }
+
+// ReplayHookTaskByID replays a completed webhook delivery identified by its
+// numeric ID, recording the source task and the acting user for audit. The
+// new task is enqueued for delivery.
+func ReplayHookTaskByID(ctx context.Context, w *webhook_model.Webhook, sourceTaskID, doerID int64) (*webhook_model.HookTask, error) {
+	task, err := webhook_model.ReplayHookTaskByID(ctx, w.ID, sourceTaskID, doerID)
+	if err != nil {
+		return nil, err
+	}
+	if err := enqueueHookTask(task.ID); err != nil {
+		return nil, err
+	}
+	return task, nil
+}

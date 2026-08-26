@@ -14,6 +14,74 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+func TestToHookDeliveryStatuses(t *testing.T) {
+	cases := []struct {
+		name       string
+		delivered  bool
+		succeed    bool
+		wantStatus string
+		wantAtNil  bool
+	}{
+		{"pending", false, false, "pending", true},
+		{"success", true, true, "success", false},
+		{"failure", true, false, "failure", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			task := &webhook_model.HookTask{
+				ID:          1,
+				UUID:        "uuid",
+				EventType:   webhook_module.HookEventPush,
+				IsDelivered: c.delivered,
+				IsSucceed:   c.succeed,
+			}
+			if c.delivered {
+				task.Delivered = timeutil.TimeStampNanoNow()
+			}
+			d := ToHookDelivery(task)
+			assert.Equal(t, c.wantStatus, d.Status)
+			assert.Equal(t, "push", d.Event)
+			if c.wantAtNil {
+				assert.Nil(t, d.DeliveredAt)
+			} else {
+				assert.NotNil(t, d.DeliveredAt)
+			}
+		})
+	}
+}
+
+func TestToHookDeliveryNilInfoAndNonMutation(t *testing.T) {
+	headers := map[string]string{
+		"Authorization": "Bearer secret",
+		"X-Custom":      "keep",
+	}
+	task := &webhook_model.HookTask{
+		ID:          5,
+		UUID:        "u",
+		EventType:   webhook_module.HookEventPush,
+		IsDelivered: true,
+		IsSucceed:   true,
+		Delivered:   timeutil.TimeStampNanoNow(),
+		RequestInfo: &webhook_model.HookRequest{
+			URL:        "https://example.com",
+			HTTPMethod: "POST",
+			Headers:    headers,
+			Body:       "{}",
+		},
+		// ResponseInfo intentionally nil
+	}
+
+	d := ToHookDelivery(task)
+	assert.NotNil(t, d.Request)
+	assert.Nil(t, d.Response)
+	assert.Equal(t, "[REDACTED]", d.Request.Headers["Authorization"])
+	assert.Equal(t, "keep", d.Request.Headers["X-Custom"])
+
+	// mutating the DTO must not affect the source record
+	d.Request.Headers["Authorization"] = "leaked"
+	assert.Equal(t, "Bearer secret", headers["Authorization"])
+}
+
 func TestToHookDeliveryRedactsCredentialsAndExposesAuditFields(t *testing.T) {
 	task := &webhook_model.HookTask{
 		ID:             12,
