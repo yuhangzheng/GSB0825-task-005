@@ -46,6 +46,57 @@ type Hook struct {
 // HookList represents a list of API hook.
 type HookList []*Hook
 
+// HookTaskRequest represents the request recorded for a hook delivery.
+type HookTaskRequest struct {
+	// The URL the delivery was sent to
+	URL string `json:"url"`
+	// The HTTP method used for the delivery
+	HTTPMethod string `json:"http_method"`
+	// The request headers, with sensitive headers (Authorization, Cookie) masked
+	Headers map[string]string `json:"headers"`
+	// The request body
+	Body string `json:"body"`
+}
+
+// HookTaskResponse represents the response recorded for a hook delivery.
+type HookTaskResponse struct {
+	// The HTTP status code of the response
+	StatusCode int `json:"status_code"`
+	// The response headers, with sensitive headers (Authorization, Cookie) masked
+	Headers map[string]string `json:"headers"`
+	// The response body
+	Body string `json:"body"`
+}
+
+// HookTask represents a webhook delivery (a hook task).
+type HookTask struct {
+	// The unique identifier of the delivery
+	ID int64 `json:"id"`
+	// The UUID of the delivery, also sent as the X-Gitea-Delivery header
+	UUID string `json:"uuid"`
+	// The event type that triggered the delivery
+	Event string `json:"event"`
+	// The delivery status
+	// enum: ["pending","success","failure"]
+	Status string `json:"status"`
+	// swagger:strfmt date-time
+	// The time the delivery was recorded
+	Delivered time.Time `json:"delivered_at"`
+	// The version of the payload format
+	PayloadVersion int `json:"payload_version"`
+	// The request recorded for the delivery, absent while pending
+	Request *HookTaskRequest `json:"request"`
+	// The response recorded for the delivery, absent while pending
+	Response *HookTaskResponse `json:"response"`
+	// The ID of the delivery this one was replayed from, zero if not a replay
+	ReplayOfID int64 `json:"replay_of_id"`
+	// The ID of the user who triggered the replay, zero if not a replay
+	ReplayByUserID int64 `json:"replay_by_user_id"`
+}
+
+// HookTaskList represents a list of API hook tasks (deliveries).
+type HookTaskList []*HookTask
+
 // CreateHookOptionConfig has all config options in it
 // required are "content_type" and "url" Required
 type CreateHookOptionConfig map[string]string
