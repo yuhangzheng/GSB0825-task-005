@@ -6,6 +6,7 @@ package webhook
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 	"uuid"
 
@@ -62,6 +63,10 @@ type HookTask struct {
 	RequestInfo     *HookRequest  `xorm:"-"`
 	ResponseContent string        `xorm:"LONGTEXT"`
 	ResponseInfo    *HookResponse `xorm:"-"`
+
+	// Audit info for replays: the source delivery and the user who triggered it.
+	ReplayOfID     int64 `xorm:"index"`
+	ReplayByUserID int64
 }
 
 func init() {
@@ -116,6 +121,64 @@ func HookTasks(ctx context.Context, hookID int64, page int) ([]*HookTask, error)
 		Find(&tasks)
 }
 
+// ListHookTaskOptions are the options to filter hook tasks (deliveries) of a hook.
+type ListHookTaskOptions struct {
+	db.ListOptions
+	HookID    int64
+	EventType webhook_module.HookEventType
+	Status    string // one of "", "pending", "success", "failure"
+}
+
+func (opts ListHookTaskOptions) toConds() (builder.Cond, error) {
+	cond := builder.Eq{"hook_id": opts.HookID}.And(builder.NewCond())
+	if opts.EventType != "" {
+		cond = cond.And(builder.Eq{"event_type": string(opts.EventType)})
+	}
+	switch opts.Status {
+	case "":
+	case "pending":
+		cond = cond.And(builder.Eq{"is_delivered": false})
+	case "success":
+		cond = cond.And(builder.Eq{"is_delivered": true, "is_succeed": true})
+	case "failure":
+		cond = cond.And(builder.Eq{"is_delivered": true, "is_succeed": false})
+	default:
+		return nil, fmt.Errorf("invalid hook task status: %q", opts.Status)
+	}
+	return cond, nil
+}
+
+// ListHookTasks returns filtered hook tasks of a hook and the total count matching the filter.
+func ListHookTasks(ctx context.Context, opts ListHookTaskOptions) ([]*HookTask, int64, error) {
+	cond, err := opts.toConds()
+	if err != nil {
+		return nil, 0, err
+	}
+
+	sess := db.GetEngine(ctx).Where(cond)
+	if opts.Page > 0 && opts.PageSize > 0 {
+		sess = sess.Limit(opts.PageSize, (opts.Page-1)*opts.PageSize)
+	}
+
+	tasks := make([]*HookTask, 0, opts.PageSize)
+	count, err := sess.Desc("id").FindAndCount(&tasks)
+	if err != nil {
+		return nil, 0, err
+	}
+	return tasks, count, nil
+}
+
+// GetHookTaskByHookIDAndID returns a hook task that belongs to the given hook, or ErrHookTaskNotExist.
+func GetHookTaskByHookIDAndID(ctx context.Context, hookID, id int64) (*HookTask, error) {
+	task, exist, err := db.Get[HookTask](ctx, builder.Eq{"id": id, "hook_id": hookID})
+	if err != nil {
+		return nil, err
+	} else if !exist {
+		return nil, ErrHookTaskNotExist{TaskID: id, HookID: hookID}
+	}
+	return task, nil
+}
+
 // CreateHookTask creates a new hook task,
 // it handles conversion from Payload to PayloadContent.
 func CreateHookTask(ctx context.Context, t *HookTask) (*HookTask, error) {
@@ -167,6 +230,28 @@ func ReplayHookTask(ctx context.Context, hookID int64, uuid string) (*HookTask, 
 		PayloadContent: task.PayloadContent,
 		EventType:      task.EventType,
 		PayloadVersion: task.PayloadVersion,
+	})
+}
+
+// ReplayHookTaskByID copies a completed hook task of the given hook into a new,
+// undelivered task, recording the source delivery and the user who triggered the
+// replay. The source record is left untouched. It returns ErrHookTaskNotExist when
+// the source does not belong to the hook or has not been delivered yet.
+func ReplayHookTaskByID(ctx context.Context, hookID, id, doerID int64) (*HookTask, error) {
+	task, exist, err := db.Get[HookTask](ctx, builder.Eq{"id": id, "hook_id": hookID, "is_delivered": true})
+	if err != nil {
+		return nil, err
+	} else if !exist {
+		return nil, ErrHookTaskNotExist{TaskID: id, HookID: hookID}
+	}
+
+	return CreateHookTask(ctx, &HookTask{
+		HookID:         task.HookID,
+		PayloadContent: task.PayloadContent,
+		EventType:      task.EventType,
+		PayloadVersion: task.PayloadVersion,
+		ReplayOfID:     task.ID,
+		ReplayByUserID: doerID,
 	})
 }
 

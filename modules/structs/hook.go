@@ -46,6 +46,56 @@ type Hook struct {
 // HookList represents a list of API hook.
 type HookList []*Hook
 
+// HookDeliveryRequest represents the request part of a webhook delivery.
+type HookDeliveryRequest struct {
+	// The URL the delivery was sent to
+	URL string `json:"url"`
+	// The HTTP method used for the delivery
+	HTTPMethod string `json:"http_method"`
+	// The request headers, with sensitive values masked
+	Headers map[string]string `json:"headers"`
+	// The request body
+	Body string `json:"body"`
+}
+
+// HookDeliveryResponse represents the response part of a webhook delivery.
+type HookDeliveryResponse struct {
+	// The HTTP status code returned by the endpoint
+	Status int `json:"status"`
+	// The response headers
+	Headers map[string]string `json:"headers"`
+	// The response body
+	Body string `json:"body"`
+}
+
+// HookDelivery represents a single delivery (attempt) of a webhook.
+type HookDelivery struct {
+	// The unique identifier of the delivery
+	ID int64 `json:"id"`
+	// The identifier of the hook this delivery belongs to
+	HookID int64 `json:"hook_id"`
+	// The immutable UUID of the delivery
+	UUID string `json:"uuid"`
+	// The event type that triggered the delivery
+	Event string `json:"event"`
+	// The delivery status: pending, success or failure
+	Status string `json:"status"`
+	// swagger:strfmt date-time
+	// The date and time when the delivery was performed
+	Delivered time.Time `json:"delivered_at"`
+	// The source delivery ID when this delivery was created by a replay, 0 otherwise
+	ReplayOfID int64 `json:"replay_of_id,omitempty"`
+	// The ID of the user who triggered the replay, 0 when not a replay
+	ReplayByUserID int64 `json:"replay_by_user_id,omitempty"`
+	// The request that was (or will be) sent
+	Request *HookDeliveryRequest `json:"request,omitempty"`
+	// The response that was received
+	Response *HookDeliveryResponse `json:"response,omitempty"`
+}
+
+// HookDeliveryList represents a list of webhook deliveries.
+type HookDeliveryList []*HookDelivery
+
 // CreateHookOptionConfig has all config options in it
 // required are "content_type" and "url" Required
 type CreateHookOptionConfig map[string]string
