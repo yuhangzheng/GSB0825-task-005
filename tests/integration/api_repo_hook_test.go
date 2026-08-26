@@ -9,13 +9,17 @@ import (
 	"testing"
 
 	auth_model "gitea.dev/models/auth"
+	"gitea.dev/models/db"
 	repo_model "gitea.dev/models/repo"
 	"gitea.dev/models/unittest"
 	user_model "gitea.dev/models/user"
+	webhook_model "gitea.dev/models/webhook"
 	api "gitea.dev/modules/structs"
+	webhook_module "gitea.dev/modules/webhook"
 	"gitea.dev/tests"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestAPICreateHook(t *testing.T) {
@@ -95,4 +99,70 @@ func TestAPICreateHook(t *testing.T) {
 	clearResp := MakeRequest(t, clearReq, http.StatusOK)
 	cleared := DecodeJSON(t, clearResp, &api.Hook{})
 	assert.Empty(t, cleared.Name)
+}
+
+func TestAPIRepoHookDeliveries(t *testing.T) {
+	defer tests.PrepareTestEnv(t)()
+
+	repo1 := unittest.AssertExistsAndLoadBean(t, &repo_model.Repository{ID: 1})
+	owner := unittest.AssertExistsAndLoadBean(t, &user_model.User{ID: repo1.OwnerID})
+
+	hook := &webhook_model.Webhook{
+		RepoID:      repo1.ID,
+		URL:         "http://example.com/deliveries",
+		ContentType: webhook_model.ContentTypeJSON,
+		Events:      `{}`,
+		IsActive:    true,
+	}
+	require.NoError(t, db.Insert(t.Context(), hook))
+	delivered, err := webhook_model.CreateHookTask(t.Context(), &webhook_model.HookTask{
+		HookID: hook.ID, PayloadContent: `{"ref":"main"}`, PayloadVersion: 2,
+		EventType: webhook_module.HookEventPush, IsDelivered: true, IsSucceed: true,
+	})
+	require.NoError(t, err)
+	_, err = webhook_model.CreateHookTask(t.Context(), &webhook_model.HookTask{
+		HookID: hook.ID, PayloadContent: `{"number":1}`, PayloadVersion: 2,
+		EventType: webhook_module.HookEventIssues, IsDelivered: true,
+	})
+	require.NoError(t, err)
+
+	hookURL := fmt.Sprintf("/api/v1/repos/%s/%s/hooks/%d", owner.Name, repo1.Name, hook.ID)
+
+	// unauthenticated requests are rejected
+	MakeRequest(t, NewRequest(t, "GET", hookURL+"/deliveries"), http.StatusUnauthorized)
+
+	// a user without repo admin permission cannot list deliveries
+	user4Session := loginUser(t, "user4")
+	user4Token := getTokenForLoggedInUser(t, user4Session, auth_model.AccessTokenScopeReadRepository)
+	MakeRequest(t, NewRequest(t, "GET", hookURL+"/deliveries").AddTokenAuth(user4Token), http.StatusForbidden)
+
+	ownerSession := loginUser(t, owner.Name)
+	ownerToken := getTokenForLoggedInUser(t, ownerSession, auth_model.AccessTokenScopeWriteRepository)
+
+	// filtered list exposes the filtered total count
+	listResp := MakeRequest(t, NewRequest(t, "GET", hookURL+"/deliveries?status=failure").AddTokenAuth(ownerToken), http.StatusOK)
+	assert.Equal(t, "1", listResp.Header().Get("X-Total-Count"))
+	var deliveries []*api.HookDelivery
+	DecodeJSON(t, listResp, &deliveries)
+	require.Len(t, deliveries, 1)
+	assert.Equal(t, "failure", deliveries[0].Status)
+	assert.Equal(t, "issues", deliveries[0].Event)
+
+	MakeRequest(t, NewRequest(t, "GET", hookURL+"/deliveries?status=bogus").AddTokenAuth(ownerToken), http.StatusUnprocessableEntity)
+
+	getResp := MakeRequest(t, NewRequest(t, "GET", fmt.Sprintf("%s/deliveries/%d", hookURL, delivered.ID)).AddTokenAuth(ownerToken), http.StatusOK)
+	delivery := DecodeJSON(t, getResp, &api.HookDelivery{})
+	assert.Equal(t, "success", delivery.Status)
+	assert.Zero(t, delivery.ReplayOfID)
+
+	// replay queues a new audited delivery without touching the source
+	replayResp := MakeRequest(t, NewRequest(t, "POST", fmt.Sprintf("%s/deliveries/%d/attempts", hookURL, delivered.ID)).AddTokenAuth(ownerToken), http.StatusAccepted)
+	replay := DecodeJSON(t, replayResp, &api.HookDelivery{})
+	assert.Equal(t, "pending", replay.Status)
+	assert.Equal(t, delivered.ID, replay.ReplayOfID)
+	assert.Equal(t, owner.ID, replay.ReplayByUserID)
+	assert.NotEqual(t, delivered.UUID, replay.UUID)
+
+	source := unittest.AssertExistsAndLoadBean(t, &webhook_model.HookTask{ID: delivered.ID})
+	assert.Zero(t, source.ReplayOfID)
 }
