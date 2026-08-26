@@ -46,6 +46,57 @@ type Hook struct {
 // HookList represents a list of API hook.
 type HookList []*Hook
 
+// HookRequestInfo represents the request of a webhook delivery
+type HookRequestInfo struct {
+	// The URL the request was sent to
+	URL string `json:"url"`
+	// The HTTP method of the request
+	HTTPMethod string `json:"http_method"`
+	// The request headers, with sensitive values redacted
+	Headers map[string]string `json:"headers"`
+	// The request body
+	Body string `json:"body"`
+}
+
+// HookResponseInfo represents the response of a webhook delivery
+type HookResponseInfo struct {
+	// The HTTP status code of the response
+	Status int `json:"status"`
+	// The response headers
+	Headers map[string]string `json:"headers"`
+	// The response body
+	Body string `json:"body"`
+}
+
+// HookDelivery represents one delivery of a webhook
+type HookDelivery struct {
+	// The unique identifier of the delivery
+	ID int64 `json:"id"`
+	// The UUID of the delivery, sent as the delivery header
+	UUID string `json:"uuid"`
+	// The identifier of the webhook this delivery belongs to
+	HookID int64 `json:"hook_id"`
+	// The delivery status
+	// enum: pending,success,failure
+	Status string `json:"status"`
+	// The event type that triggered the delivery
+	Event string `json:"event"`
+	// swagger:strfmt date-time
+	// The date and time of the delivery attempt
+	DeliveredAt time.Time `json:"delivered_at"`
+	// The request sent to the webhook URL
+	Request *HookRequestInfo `json:"request,omitempty"`
+	// The response received from the webhook URL
+	Response *HookResponseInfo `json:"response,omitempty"`
+	// The identifier of the delivery this one was replayed from, 0 if not a replay
+	ReplayOfID int64 `json:"replay_of_id"`
+	// The identifier of the user who triggered the replay, 0 if not a replay
+	ReplayByUserID int64 `json:"replay_by_user_id"`
+}
+
+// HookDeliveryList represents a list of webhook deliveries
+type HookDeliveryList []*HookDelivery
+
 // CreateHookOptionConfig has all config options in it
 // required are "content_type" and "url" Required
 type CreateHookOptionConfig map[string]string

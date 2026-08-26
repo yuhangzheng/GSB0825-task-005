@@ -310,6 +310,77 @@ func TestReplayHookTaskByIDIsScopedAndAuditable(t *testing.T) {
 	assert.True(t, IsErrHookTaskNotExist(err))
 }
 
+func TestListHookTasksPendingFailureAndPagination(t *testing.T) {
+	hook := &Webhook{RepoID: 3, URL: "https://example.com/pagination", ContentType: ContentTypeJSON, Events: `{}`}
+	require.NoError(t, db.Insert(t.Context(), hook))
+	for _, task := range []*HookTask{
+		{HookID: hook.ID, PayloadVersion: 2, EventType: webhook_module.HookEventPush, IsDelivered: true, IsSucceed: true},
+		{HookID: hook.ID, PayloadVersion: 2, EventType: webhook_module.HookEventPush, IsDelivered: true},
+		{HookID: hook.ID, PayloadVersion: 2, EventType: webhook_module.HookEventPush, IsDelivered: true},
+		{HookID: hook.ID, PayloadVersion: 2, EventType: webhook_module.HookEventIssues},
+		{HookID: hook.ID, PayloadVersion: 2, EventType: webhook_module.HookEventIssues},
+	} {
+		_, err := CreateHookTask(t.Context(), task)
+		require.NoError(t, err)
+	}
+
+	_, count, err := ListHookTasks(t.Context(), ListHookTaskOptions{HookID: hook.ID, Status: HookTaskStatusFailure})
+	require.NoError(t, err)
+	assert.EqualValues(t, 2, count)
+
+	_, count, err = ListHookTasks(t.Context(), ListHookTaskOptions{HookID: hook.ID, Status: HookTaskStatusPending})
+	require.NoError(t, err)
+	assert.EqualValues(t, 2, count)
+
+	_, count, err = ListHookTasks(t.Context(), ListHookTaskOptions{HookID: hook.ID, Status: HookTaskStatusPending, EventType: webhook_module.HookEventPush})
+	require.NoError(t, err)
+	assert.EqualValues(t, 0, count)
+
+	tasks, count, err := ListHookTasks(t.Context(), ListHookTaskOptions{
+		ListOptions: db.ListOptions{Page: 2, PageSize: 2},
+		HookID:      hook.ID,
+	})
+	require.NoError(t, err)
+	assert.EqualValues(t, 5, count) // count ignores pagination
+	assert.Len(t, tasks, 2)
+	for i := 1; i < len(tasks); i++ {
+		assert.Greater(t, tasks[i-1].ID, tasks[i].ID) // newest first
+	}
+}
+
+func TestGetHookTaskByHookID(t *testing.T) {
+	hook := unittest.AssertExistsAndLoadBean(t, &Webhook{RepoID: 1, IsActive: true})
+	task := unittest.AssertExistsAndLoadBean(t, &HookTask{HookID: hook.ID})
+
+	loaded, err := GetHookTaskByHookID(t.Context(), hook.ID, task.ID)
+	require.NoError(t, err)
+	assert.Equal(t, task.ID, loaded.ID)
+
+	_, err = GetHookTaskByHookID(t.Context(), unittest.NonexistentID, task.ID)
+	assert.True(t, IsErrHookTaskNotExist(err))
+}
+
+func TestReplayHookTaskByIDLeavesSourceUntouched(t *testing.T) {
+	hook := &Webhook{RepoID: 3, URL: "https://example.com/replay-source", ContentType: ContentTypeJSON, Events: `{}`}
+	require.NoError(t, db.Insert(t.Context(), hook))
+	source, err := CreateHookTask(t.Context(), &HookTask{
+		HookID: hook.ID, PayloadContent: `{"ref":"main"}`, PayloadVersion: 2,
+		EventType: webhook_module.HookEventPush, IsDelivered: true, IsSucceed: true,
+	})
+	require.NoError(t, err)
+
+	_, err = ReplayHookTaskByID(t.Context(), hook.ID, source.ID, 1)
+	require.NoError(t, err)
+
+	reloaded := unittest.AssertExistsAndLoadBean(t, &HookTask{ID: source.ID})
+	assert.Equal(t, source.UUID, reloaded.UUID)
+	assert.Equal(t, `{"ref":"main"}`, reloaded.PayloadContent)
+	assert.Zero(t, reloaded.ReplayOfID)
+	assert.Zero(t, reloaded.ReplayByUserID)
+	assert.True(t, reloaded.IsDelivered)
+	assert.True(t, reloaded.IsSucceed)
+}
+
 func TestCreateHookTask(t *testing.T) {
 	hook := unittest.AssertExistsAndLoadBean(t, &Webhook{OwnerID: 3, IsActive: true})
 	hookTask := &HookTask{HookID: hook.ID, PayloadVersion: 2}

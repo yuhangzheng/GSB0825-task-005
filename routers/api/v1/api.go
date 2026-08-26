@@ -1347,6 +1347,9 @@ func Routes() *web.Router {
 							Patch(bind(api.EditHookOption{}), repo.EditHook).
 							Delete(repo.DeleteHook)
 						m.Post("/tests", context.ReferencesGitRepo(), context.RepoRefForAPI, repo.TestHook)
+						m.Get("/deliveries", repo.ListHookDeliveries)
+						m.Get("/deliveries/{delivery_id}", repo.GetHookDelivery)
+						m.Post("/deliveries/{delivery_id}/attempts", repo.ReplayHookDelivery)
 					})
 				}, reqToken(), reqAdmin(), reqWebhooksEnabled())
 				m.Group("/collaborators", func() {

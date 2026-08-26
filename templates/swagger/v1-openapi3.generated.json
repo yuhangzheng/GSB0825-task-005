@@ -624,6 +624,29 @@
         },
         "description": "Hook"
       },
+      "HookDelivery": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/HookDelivery"
+            }
+          }
+        },
+        "description": "HookDelivery"
+      },
+      "HookDeliveryList": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "items": {
+                "$ref": "#/components/schemas/HookDelivery"
+              },
+              "type": "array"
+            }
+          }
+        },
+        "description": "HookDeliveryList"
+      },
       "HookList": {
         "content": {
           "application/json": {
@@ -7067,6 +7090,126 @@
             "format": "date-time",
             "type": "string",
             "x-go-name": "Updated"
+          }
+        },
+        "type": "object",
+        "x-go-package": "gitea.dev/modules/structs"
+      },
+      "HookDelivery": {
+        "description": "HookDelivery represents one delivery of a webhook",
+        "properties": {
+          "delivered_at": {
+            "description": "The date and time of the delivery attempt",
+            "format": "date-time",
+            "type": "string",
+            "x-go-name": "DeliveredAt"
+          },
+          "event": {
+            "description": "The event type that triggered the delivery",
+            "type": "string",
+            "x-go-name": "Event"
+          },
+          "hook_id": {
+            "description": "The identifier of the webhook this delivery belongs to",
+            "format": "int64",
+            "type": "integer",
+            "x-go-name": "HookID"
+          },
+          "id": {
+            "description": "The unique identifier of the delivery",
+            "format": "int64",
+            "type": "integer",
+            "x-go-name": "ID"
+          },
+          "replay_by_user_id": {
+            "description": "The identifier of the user who triggered the replay, 0 if not a replay",
+            "format": "int64",
+            "type": "integer",
+            "x-go-name": "ReplayByUserID"
+          },
+          "replay_of_id": {
+            "description": "The identifier of the delivery this one was replayed from, 0 if not a replay",
+            "format": "int64",
+            "type": "integer",
+            "x-go-name": "ReplayOfID"
+          },
+          "request": {
+            "$ref": "#/components/schemas/HookRequestInfo"
+          },
+          "response": {
+            "$ref": "#/components/schemas/HookResponseInfo"
+          },
+          "status": {
+            "description": "The delivery status",
+            "enum": [
+              "pending",
+              "success",
+              "failure"
+            ],
+            "type": "string",
+            "x-go-name": "Status"
+          },
+          "uuid": {
+            "description": "The UUID of the delivery, sent as the delivery header",
+            "type": "string",
+            "x-go-name": "UUID"
+          }
+        },
+        "type": "object",
+        "x-go-package": "gitea.dev/modules/structs"
+      },
+      "HookRequestInfo": {
+        "description": "HookRequestInfo represents the request of a webhook delivery",
+        "properties": {
+          "body": {
+            "description": "The request body",
+            "type": "string",
+            "x-go-name": "Body"
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The request headers, with sensitive values redacted",
+            "type": "object",
+            "x-go-name": "Headers"
+          },
+          "http_method": {
+            "description": "The HTTP method of the request",
+            "type": "string",
+            "x-go-name": "HTTPMethod"
+          },
+          "url": {
+            "description": "The URL the request was sent to",
+            "format": "uri",
+            "type": "string",
+            "x-go-name": "URL"
+          }
+        },
+        "type": "object",
+        "x-go-package": "gitea.dev/modules/structs"
+      },
+      "HookResponseInfo": {
+        "description": "HookResponseInfo represents the response of a webhook delivery",
+        "properties": {
+          "body": {
+            "description": "The response body",
+            "type": "string",
+            "x-go-name": "Body"
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The response headers",
+            "type": "object",
+            "x-go-name": "Headers"
+          },
+          "status": {
+            "description": "The HTTP status code of the response",
+            "format": "int64",
+            "type": "integer",
+            "x-go-name": "Status"
           }
         },
         "type": "object",
@@ -22504,6 +22647,207 @@
           }
         },
         "summary": "Edit a hook in a repository",
+        "tags": [
+          "repository"
+        ]
+      }
+    },
+    "/repos/{owner}/{repo}/hooks/{id}/deliveries": {
+      "get": {
+        "operationId": "repoListHookDeliveries",
+        "parameters": [
+          {
+            "description": "owner of the repo",
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "name of the repo",
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "id of the hook",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "filter by delivery status",
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "enum": [
+                "pending",
+                "success",
+                "failure"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "filter by the event type that triggered the delivery",
+            "in": "query",
+            "name": "event",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "page number of results to return (1-based)",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "page size of results",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/HookDeliveryList"
+          },
+          "404": {
+            "$ref": "#/components/responses/notFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/validationError"
+          }
+        },
+        "summary": "List the deliveries of a hook in a repository",
+        "tags": [
+          "repository"
+        ]
+      }
+    },
+    "/repos/{owner}/{repo}/hooks/{id}/deliveries/{delivery_id}": {
+      "get": {
+        "operationId": "repoGetHookDelivery",
+        "parameters": [
+          {
+            "description": "owner of the repo",
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "name of the repo",
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "id of the hook",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "id of the delivery",
+            "in": "path",
+            "name": "delivery_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/HookDelivery"
+          },
+          "404": {
+            "$ref": "#/components/responses/notFound"
+          }
+        },
+        "summary": "Get a single delivery of a hook in a repository",
+        "tags": [
+          "repository"
+        ]
+      }
+    },
+    "/repos/{owner}/{repo}/hooks/{id}/deliveries/{delivery_id}/attempts": {
+      "post": {
+        "operationId": "repoReplayHookDelivery",
+        "parameters": [
+          {
+            "description": "owner of the repo",
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "name of the repo",
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "id of the hook",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "id of the delivery to replay",
+            "in": "path",
+            "name": "delivery_id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "$ref": "#/components/responses/HookDelivery"
+          },
+          "404": {
+            "$ref": "#/components/responses/notFound"
+          }
+        },
+        "summary": "Replay a delivered hook delivery, creating and queueing a new audited delivery",
         "tags": [
           "repository"
         ]

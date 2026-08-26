@@ -262,3 +262,24 @@ func ReplayHookTask(ctx context.Context, w *webhook_model.Webhook, uuid string) 
 
 	return enqueueHookTask(task.ID)
 }
+
+// ListHookDeliveries returns the deliveries of a hook matching the filters, plus the filtered total count.
+func ListHookDeliveries(ctx context.Context, opts webhook_model.ListHookTaskOptions) ([]*webhook_model.HookTask, int64, error) {
+	return webhook_model.ListHookTasks(ctx, opts)
+}
+
+// GetHookDelivery returns one delivery of a hook.
+func GetHookDelivery(ctx context.Context, hookID, taskID int64) (*webhook_model.HookTask, error) {
+	return webhook_model.GetHookTaskByHookID(ctx, hookID, taskID)
+}
+
+// ReplayHookTaskByID creates and enqueues an auditable replay of a delivered
+// hook task, keeping the source task untouched.
+func ReplayHookTaskByID(ctx context.Context, w *webhook_model.Webhook, taskID, doerID int64) (*webhook_model.HookTask, error) {
+	task, err := webhook_model.ReplayHookTaskByID(ctx, w.ID, taskID, doerID)
+	if err != nil {
+		return nil, err
+	}
+
+	return task, enqueueHookTask(task.ID)
+}

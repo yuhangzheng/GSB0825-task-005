@@ -46,6 +46,19 @@ func TestToHookDeliveryRedactsCredentialsAndExposesAuditFields(t *testing.T) {
 	assert.Equal(t, "push", delivery.Request.Headers["X-Gitea-Event"])
 }
 
+func TestToHookDeliveryStatusMapping(t *testing.T) {
+	assert.Equal(t, "pending", ToHookDelivery(&webhook_model.HookTask{}).Status)
+	assert.Equal(t, "failure", ToHookDelivery(&webhook_model.HookTask{IsDelivered: true}).Status)
+	assert.Equal(t, "success", ToHookDelivery(&webhook_model.HookTask{IsDelivered: true, IsSucceed: true}).Status)
+
+	// redaction works on a copy, the stored record keeps its original values
+	task := &webhook_model.HookTask{RequestInfo: &webhook_model.HookRequest{
+		Headers: map[string]string{"AUTHORIZATION": "Bearer secret"},
+	}}
+	assert.Equal(t, "[REDACTED]", ToHookDelivery(task).Request.Headers["AUTHORIZATION"])
+	assert.Equal(t, "Bearer secret", task.RequestInfo.Headers["AUTHORIZATION"])
+}
+
 func createTestPayload() *api.CreatePayload {
 	return &api.CreatePayload{
 		Sha:     "2020558fe2e34debb818a514715839cabd25e777",

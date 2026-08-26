@@ -427,3 +427,54 @@ func ToHook(repoLink string, w *webhook_model.Webhook) (*api.Hook, error) {
 		BranchFilter:        w.BranchFilter,
 	}, nil
 }
+
+// ToHookDelivery converts a HookTask to an api.HookDelivery.
+// Sensitive request headers are redacted on a copy, the stored record is never modified.
+func ToHookDelivery(t *webhook_model.HookTask) *api.HookDelivery {
+	status := webhook_model.HookTaskStatusPending
+	if t.IsDelivered {
+		if t.IsSucceed {
+			status = webhook_model.HookTaskStatusSuccess
+		} else {
+			status = webhook_model.HookTaskStatusFailure
+		}
+	}
+
+	delivery := &api.HookDelivery{
+		ID:             t.ID,
+		UUID:           t.UUID,
+		HookID:         t.HookID,
+		Status:         status,
+		Event:          string(t.EventType),
+		DeliveredAt:    t.Delivered.AsTime(),
+		ReplayOfID:     t.ReplayOfID,
+		ReplayByUserID: t.ReplayByUserID,
+	}
+	if t.RequestInfo != nil {
+		delivery.Request = &api.HookRequestInfo{
+			URL:        t.RequestInfo.URL,
+			HTTPMethod: t.RequestInfo.HTTPMethod,
+			Headers:    redactCredentialHeaders(t.RequestInfo.Headers),
+			Body:       t.RequestInfo.Body,
+		}
+	}
+	if t.ResponseInfo != nil {
+		delivery.Response = &api.HookResponseInfo{
+			Status:  t.ResponseInfo.Status,
+			Headers: t.ResponseInfo.Headers,
+			Body:    t.ResponseInfo.Body,
+		}
+	}
+	return delivery
+}
+
+func redactCredentialHeaders(headers map[string]string) map[string]string {
+	redacted := make(map[string]string, len(headers))
+	for k, v := range headers {
+		if strings.EqualFold(k, "Authorization") || strings.EqualFold(k, "Cookie") {
+			v = "[REDACTED]"
+		}
+		redacted[k] = v
+	}
+	return redacted
+}
